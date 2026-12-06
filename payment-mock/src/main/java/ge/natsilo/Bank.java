@@ -41,7 +41,7 @@ class Bank {
             if (m.path("type").asText().equals("REFUND")) spent-=m.path("amount").asLong();
         }
         long hold=reserved();
-        return s.obj("available",state.path("balance").asLong()-hold,"reserved",hold,"spent",spent,"pending",pending,"movements",state.path("movements").deepCopy());
+        return s.obj("total",state.path("balance").asLong(),"available",state.path("balance").asLong()-hold,"reserved",hold,"spent",spent,"pending",pending,"movements",state.path("movements").deepCopy());
     }
     private ObjectNode movement(String type,long amount,String status,String ref) {
         var m=s.obj("id",id(),"type",type,"amount",amount,"status",status,"at",now(),"correlationId",ref);
@@ -97,7 +97,8 @@ class Bank {
         Instant expires=Instant.parse(request.path("expiresAt").asText());
         if (!expires.isAfter(Instant.now())) throw error(409,"TOKEN_EXPIRED");
         var token=s.obj("token",id(),"merchantId",merchant,"merchantPaymentId",ref,"total",total,"status","ISSUED",
-                "expiresAt",expires.toString(),"correlationId",request.path("correlationId").asText());
+                "expiresAt",expires.toString(),"correlationId",request.path("correlationId").asText(),
+                "demoRefund",request.path("demoRefund").asBoolean() && merchant.equals("B"));
         table("tokens").set(token.path("token").asText(),token);
         movement("HOLD",total,"DONE",token.path("correlationId").asText());s.save(state);return token.deepCopy();
     }
@@ -179,6 +180,7 @@ class Bank {
                 ((ObjectNode)token).put("status","USED");
                 movement("HOLD_RELEASE",token.path("total").asLong(),"DONE",token.path("correlationId").asText());
                 movement("DEBIT",minor,"DONE",token.path("correlationId").asText());
+                if(token.path("demoRefund").asBoolean())payment.put("status","CancelPaymentProcessing");
             }
             s.save(state);
             result=bankView(payment);

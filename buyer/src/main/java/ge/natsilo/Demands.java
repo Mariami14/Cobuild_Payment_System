@@ -57,6 +57,8 @@ class Demands {
             });
         }
 
+        // The newest upload appears first while rows within that upload keep their file order.
+        java.util.Collections.reverse(rows);
         db.batchUpdate("""
                 INSERT INTO demand_item (filename, part_code, part_name, make_name, vehicle_vin, uploaded_at)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -78,6 +80,10 @@ class Demands {
             throw error(400, "DEMAND_FILTER_REQUIRED");
         }
         return rows;
+    }
+
+    void reset() {
+        db.update("DELETE FROM demand_item");
     }
 
     private JsonNode find(String make, String vin, int limit) {

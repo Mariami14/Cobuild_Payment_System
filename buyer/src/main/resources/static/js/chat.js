@@ -4,10 +4,10 @@ import { app, t, e, et, cash, date, minor, merchant, badge, heading, btn, link, 
 
 const emptyLine = () => ({ code: '', quantity: 1, name: '' })
 const demo = { description: '', vin: '', budget: 8500, deadlineDays: 3, lines: [
-  {code:'BP-01',quantity:1}, {code:'OF-01',quantity:1}, {code:'SP-01',quantity:4}
-] }
+    {code:'0446542160',quantity:1}, {code:'04152YZZA1',quantity:1}, {code:'9091901253',quantity:4}
+  ] }
 const check = (name, key, checked) => '<label class="check"><input type="checkbox" name="' + name + '"' + (checked ? ' checked' : '') +
-  '><span>' + et(key) + '</span></label>'
+    '><span>' + et(key) + '</span></label>'
 const partValue = value => value == null ? '' : e(value)
 
 export async function openChat(id) {
@@ -35,13 +35,13 @@ export async function openChat(id) {
   } catch {}
   function editable() { return !task.confirmed && !task.stopped }
   put(heading('taskTitle', '<div class="actions">' + (editable() ? btn('stop','id="task-stop"','text') : '') + link('/tasks','tasks') + '</div>') +
-    '<div class="workspace"><div class="chat-main"><details class="panel form-panel" id="task-details" open>' +
-    '<summary>' + et('taskForm') + '</summary><form id="task-form" novalidate></form></details>' +
-    '<section id="search-area"></section><section id="review-area"></section><section id="tracking" aria-live="polite"></section>' +
-    '<section class="panel chat-panel"><h2>' + et('chat') + '</h2><div id="history" class="history" aria-live="polite"></div>' +
-    '<form class="compose"><label class="sr-only" for="prompt">' + et('chat') + '</label><textarea id="prompt" name="message" maxlength="1500" rows="2" placeholder="' +
-    et('chatPlaceholder') + '" required></textarea><button class="btn primary">' + et('send') + '</button></form></section></div>' +
-    '<aside id="basket" class="basket"></aside></div>')
+      '<div class="workspace"><div class="chat-main"><details class="panel form-panel" id="task-details" open>' +
+      '<summary>' + et('taskForm') + '</summary><form id="task-form" novalidate></form></details>' +
+      '<section id="search-area"></section><section id="review-area"></section><section id="tracking" aria-live="polite"></section>' +
+      '<section class="panel chat-panel"><h2>' + et('chat') + '</h2><div id="history" class="history" aria-live="polite"></div>' +
+      '<form class="compose"><label class="sr-only" for="prompt">' + et('chat') + '</label><textarea id="prompt" name="message" maxlength="1500" rows="2" placeholder="' +
+      et('chatPlaceholder') + '" required></textarea><button class="btn primary">' + et('send') + '</button></form></section></div>' +
+      '<aside id="basket" class="basket"></aside></div>')
   const form = document.getElementById('task-form')
   const basket = document.getElementById('basket')
   const searchArea = document.getElementById('search-area')
@@ -53,26 +53,26 @@ export async function openChat(id) {
 
   function formRows(lines) {
     return lines.map((line, index) => '<div class="part-row" data-part-row>' +
-      field('part', '<input name="code" placeholder="BP-01" maxlength="40" autocomplete="off" value="' + partValue(line.code) + '" required>') +
-      field('quantity', '<input name="quantity" type="number" min="1" max="100" value="' + partValue(line.quantity) + '" required>') +
-      field('partName', '<input name="name" maxlength="100" value="' + partValue(line.name) + '">', 'optional') + btn('remove','data-remove="' + index + '"','text') +
-      '<p class="field-error" aria-live="polite"></p></div>').join('')
+        field('part', '<input name="code" placeholder="0446542160" maxlength="40" autocomplete="off" value="' + partValue(line.code) + '" required>') +
+        field('quantity', '<input name="quantity" type="number" min="1" max="100" value="' + partValue(line.quantity) + '" required>') +
+        field('partName', '<input name="name" maxlength="100" value="' + partValue(line.name) + '">', 'optional') + btn('remove','data-remove="' + index + '"','text') +
+        '<p class="field-error" aria-live="polite"></p></div>').join('')
   }
   function renderForm() {
     const lines = draft.lines?.length ? draft.lines : [emptyLine()]
     const budget = draft.budgetText ?? (draft.budget == null ? '' : (draft.budget / 100).toFixed(2))
     form.innerHTML = '<fieldset ' + (editable() ? '' : 'disabled') + '><div class="input-pair">' +
-      field('description','<textarea name="description" maxlength="1500" rows="2">' + e(draft.description) + '</textarea>','optional') +
-      field('vin','<input name="vin" maxlength="80" autocomplete="off" value="' + e(draft.vin) + '">','optional') +
-      '</div><div id="part-rows">' + formRows(lines) + '</div><div class="actions row-tools">' + btn('addPart','data-add','secondary') +
-      btn('example','data-example','text') + '</div><div class="constraints"><div>' + check('budgetOn','budgetSwitch',draft.budgetEnabled ?? draft.budget != null) +
-      '<div id="budget-value">' + field('budget','<input inputmode="decimal" name="budget" value="' + e(budget) + '">') + '</div>' +
-      '<p class="hint" id="budget-hint">' + et('noBudget') + '</p><p id="budget-error" class="field-error"></p></div><div>' +
-      field('deadline','<input name="deadline" type="number" min="1" max="365" value="' + partValue(draft.deadlineDays) + '">','optional') +
-      '<p class="hint" id="deadline-hint">' + et('noDeadline') + '</p><p id="deadline-error" class="field-error"></p></div></div><div class="options">' +
-      check('allowPartial','allowPartial',draft.allowPartial) + '<div id="continue-options">' +
-      check('continueSearch','continueSearch',draft.continueSearch) + '<p class="hint" id="continue-hint">' + et('manualSearch') +
-      '</p></div></div><button type="submit" id="search-button" class="btn primary">' + et('find') + '</button></fieldset>'
+        field('description','<textarea name="description" maxlength="1500" rows="2">' + e(draft.description) + '</textarea>','optional') +
+        field('vin','<input name="vin" maxlength="80" autocomplete="off" value="' + e(draft.vin) + '">','optional') +
+        '</div><div id="part-rows">' + formRows(lines) + '</div><div class="actions row-tools">' + btn('addPart','data-add','secondary') +
+        btn('example','data-example','text') + '</div><div class="constraints"><div>' + check('budgetOn','budgetSwitch',draft.budgetEnabled ?? draft.budget != null) +
+        '<div id="budget-value">' + field('budget','<input inputmode="decimal" name="budget" value="' + e(budget) + '">') + '</div>' +
+        '<p class="hint" id="budget-hint">' + et('noBudget') + '</p><p id="budget-error" class="field-error"></p></div><div>' +
+        field('deadline','<input name="deadline" type="number" min="1" max="365" value="' + partValue(draft.deadlineDays) + '">','optional') +
+        '<p class="hint" id="deadline-hint">' + et('noDeadline') + '</p><p id="deadline-error" class="field-error"></p></div></div><div class="options">' +
+        check('allowPartial','allowPartial',draft.allowPartial) + '<div id="continue-options">' +
+        check('continueSearch','continueSearch',draft.continueSearch) + '<p class="hint" id="continue-hint">' + et('manualSearch') +
+        '</p></div></div><button type="submit" id="search-button" class="btn primary">' + et('find') + '</button></fieldset>'
     showOptional()
   }
   function showOptional() {
@@ -180,18 +180,18 @@ export async function openChat(id) {
     const selected = choices[line.code] === offer.id
     const arrives = new Date(offer.checkedAt); arrives.setDate(arrives.getDate() + offer.deliveryDays)
     return '<article class="offer' + (selected ? ' is-selected' : '') + '"><div class="offer-top"><div><div class="muted">' + e(offer.brand) +
-      ' · ' + merchant(offer.merchantId) + '</div><h4>' + e(offer.name) + '</h4><div class="sku"><code>' + e(offer.sku) +
-      '</code>' + btn('copy','data-copy="' + e(offer.sku) + '"','text') + '</div></div><div class="price"><strong>' + cash(offer.unitPrice) +
-      '</strong><small>' + et('unitPrice') + '</small></div></div><div class="tags">' + badge(offer.matchType) + badge(offer.compatibility) +
-      (offer.late ? '<span class="status" data-state="ERROR">' + et('late') + '</span>' : '') +
-      (selected && !manuallyChosen ? '<span class="status accent">' + et('recommended') + '</span>' : '') +
-      (lowest && !offer.late ? '<span class="status accent">' + et('cheapest') + '</span>' : '') + '</div><dl class="offer-meta">' +
-      '<div><dt>' + et('stock') + '</dt><dd>' + e(offer.stock) + '</dd></div><div><dt>' + et('delivery') + '</dt><dd>' +
-      e(arrives.toLocaleDateString('ka-GE')) + ' · ' + e(offer.deliveryDays) + ' ' + et('days') + '</dd></div><div><dt>' +
-      et('shipping') + '</dt><dd>' + cash(offer.shipping) + '</dd></div></dl><div class="offer-bottom"><div><span class="muted">' +
-      et('lineTotal') + '</span><strong>' + cash(offer.lineTotal) + '</strong><small>' + et('lastChecked') + ' · ' + e(date(offer.checkedAt)) +
-      '</small></div><label class="radio"><input type="radio" name="pick-' + e(line.code) + '" data-code="' + e(line.code) + '" value="' +
-      e(offer.id) + '"' + (selected ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + et('choose') + '</label></div></article>'
+        ' · ' + merchant(offer.merchantId) + '</div><h4>' + e(offer.name) + '</h4><div class="sku"><code>' + e(offer.sku) +
+        '</code>' + btn('copy','data-copy="' + e(offer.sku) + '"','text') + '</div></div><div class="price"><strong>' + cash(offer.unitPrice) +
+        '</strong><small>' + et('unitPrice') + '</small></div></div><div class="tags">' + badge(offer.matchType) + badge(offer.compatibility) +
+        (offer.late ? '<span class="status" data-state="ERROR">' + et('late') + '</span>' : '') +
+        (selected && !manuallyChosen ? '<span class="status accent">' + et('recommended') + '</span>' : '') +
+        (lowest && !offer.late ? '<span class="status accent">' + et('cheapest') + '</span>' : '') + '</div><dl class="offer-meta">' +
+        '<div><dt>' + et('stock') + '</dt><dd>' + e(offer.stock) + '</dd></div><div><dt>' + et('delivery') + '</dt><dd>' +
+        e(arrives.toLocaleDateString('ka-GE')) + ' · ' + e(offer.deliveryDays) + ' ' + et('days') + '</dd></div><div><dt>' +
+        et('shipping') + '</dt><dd>' + cash(offer.shipping) + '</dd></div></dl><div class="offer-bottom"><div><span class="muted">' +
+        et('lineTotal') + '</span><strong>' + cash(offer.lineTotal) + '</strong><small>' + et('lastChecked') + ' · ' + e(date(offer.checkedAt)) +
+        '</small></div><label class="radio"><input type="radio" name="pick-' + e(line.code) + '" data-code="' + e(line.code) + '" value="' +
+        e(offer.id) + '"' + (selected ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' + et('choose') + '</label></div></article>'
   }
   function renderSearch() {
     if (!results?.merchants || task.confirmed) { searchArea.innerHTML = ''; return }
@@ -199,24 +199,24 @@ export async function openChat(id) {
     const platforms = Object.entries(results.merchants)
     const failures = platforms.filter(([, value]) => ['TIMEOUT','ERROR'].includes(value.status)).length
     const header = '<div class="section-head"><h2>' + et(loading ? 'searching' : 'results') + '</h2>' +
-      (!loading && (failures > 0 || draft.continueSearch) && editable() ? btn('retry','data-retry','secondary') : '') + '</div><div class="search-checks" aria-live="polite">' +
-      platforms.map(([id,value]) => progressRow(value.status,value.checkedAt,id)).join('') + '</div>'
+        (!loading && (failures > 0 || draft.continueSearch) && editable() ? btn('retry','data-retry','secondary') : '') + '</div><div class="search-checks" aria-live="polite">' +
+        platforms.map(([id,value]) => progressRow(value.status,value.checkedAt,id)).join('') + '</div>'
     const entries = results.results ?? (results.lines ?? []).map(line => ({ ...line, offers: [], progress: results.merchants }))
     searchArea.innerHTML = '<div class="results-head">' + header + '</div>' + (!loading && failures === 3 ? '<p class="callout">' + et('allFailed') + '</p>' : '') +
-      entries.map(line => {
-        const count = expanded.has(line.code) ? 10 : 3
-        const cheapest = new Map()
-        for (const offer of line.offers) if (offer.stock >= line.quantity && offer.compatibility === 'YES' && !offer.late && !cheapest.has(offer.matchType)) cheapest.set(offer.matchType,offer.id)
-        return '<section class="part-section panel" data-part-code="' + e(line.code) + '"><div class="section-head"><h3><code>' + e(line.code) +
-          '</code> <span class="muted">× ' + e(line.quantity) + '</span> ' + e(line.name) + '</h3>' +
-          (line.offers.length > 3 ? btn(expanded.has(line.code) ? 'less' : 'more','data-more="' + e(line.code) + '"','text') : '') +
-          '</div><div class="line-checks">' + Object.entries(line.progress).map(([id,value]) => progressRow(value.status,value.checkedAt,id)).join('') +
-          '</div>' + (!line.offers.length ? '<p class="muted empty-line">' + et(loading ? 'searching' : failures === 3 ? 'allFailed' : 'empty') + '</p>' :
-          '<fieldset class="offer-list">' + line.offers.slice(0,count).map(offer => offerCard(line,offer,cheapest.get(offer.matchType) === offer.id)).join('') +
-          '<label class="radio skip-offer"><input type="radio" name="pick-' + e(line.code) + '" data-code="' + e(line.code) + '" value="SKIP"' +
-          (!choices[line.code] || choices[line.code] === 'SKIP' ? ' checked' : '') + (!editable() || loading ? ' disabled' : '') + '>' +
-          et('skip') + '</label></fieldset>') + '</section>'
-      }).join('')
+        entries.map(line => {
+          const count = expanded.has(line.code) ? 10 : 3
+          const cheapest = new Map()
+          for (const offer of line.offers) if (offer.stock >= line.quantity && offer.compatibility === 'YES' && !offer.late && !cheapest.has(offer.matchType)) cheapest.set(offer.matchType,offer.id)
+          return '<section class="part-section panel" data-part-code="' + e(line.code) + '"><div class="section-head"><h3><code>' + e(line.code) +
+              '</code> <span class="muted">× ' + e(line.quantity) + '</span> ' + e(line.name) + '</h3>' +
+              (line.offers.length > 3 ? btn(expanded.has(line.code) ? 'less' : 'more','data-more="' + e(line.code) + '"','text') : '') +
+              '</div><div class="line-checks">' + Object.entries(line.progress).map(([id,value]) => progressRow(value.status,value.checkedAt,id)).join('') +
+              '</div>' + (!line.offers.length ? '<p class="muted empty-line">' + et(loading ? 'searching' : failures === 3 ? 'allFailed' : 'empty') + '</p>' :
+                  '<fieldset class="offer-list">' + line.offers.slice(0,count).map(offer => offerCard(line,offer,cheapest.get(offer.matchType) === offer.id)).join('') +
+                  '<label class="radio skip-offer"><input type="radio" name="pick-' + e(line.code) + '" data-code="' + e(line.code) + '" value="SKIP"' +
+                  (!choices[line.code] || choices[line.code] === 'SKIP' ? ' checked' : '') + (!editable() || loading ? ' disabled' : '') + '>' +
+                  et('skip') + '</label></fieldset>') + '</section>'
+        }).join('')
   }
   async function trackSearch() {
     try {
@@ -267,17 +267,17 @@ export async function openChat(id) {
   function issues(value) {
     if (!value) return ''
     return (value.overBudgetBy > 0 ? '<p class="callout bad">' + et('overBudget') + ' · ' + cash(value.overBudgetBy) + '</p>' : '') +
-      (value.shortfall > 0 ? '<p class="callout bad">' + et('shortfall') + ' · ' + cash(value.shortfall) + ' <a href="/balance">' + et('topup') + '</a></p>' : '')
+        (value.shortfall > 0 ? '<p class="callout bad">' + et('shortfall') + ' · ' + cash(value.shortfall) + ' <a href="/balance">' + et('topup') + '</a></p>' : '')
   }
   function renderBasket() {
     if (!editable() || !results || dirty || results.status !== 'DONE') { basket.innerHTML = ''; return }
     const picked = Object.entries(choices).filter(([, id]) => id !== 'SKIP')
     if (!picked.length) { basket.innerHTML = ''; return }
     basket.innerHTML = '<section class="panel basket-panel"><div><h2>' + et('summary') + '</h2><div class="basket-codes">' +
-      picked.map(([code]) => '<code>' + e(code) + '</code>').join('') + '</div></div><div><p class="muted">' + et('total') +
-      '</p><strong class="basket-total">' + (totals ? cash(totals.total) : '—') + '</strong>' + issues(totals) +
-      (totals && draft.budget != null && !(totals.overBudgetBy > 0) ? '<p class="hint">' + et('budgetLeft') + ' · ' + cash(draft.budget - totals.total) + '</p>' : '') +
-      btn('review','data-review' + (selectionBusy ? ' disabled' : '')) + '</div></section>'
+        picked.map(([code]) => '<code>' + e(code) + '</code>').join('') + '</div></div><div><p class="muted">' + et('total') +
+        '</p><strong class="basket-total">' + (totals ? cash(totals.total) : '—') + '</strong>' + issues(totals) +
+        (totals && draft.budget != null && !(totals.overBudgetBy > 0) ? '<p class="hint">' + et('budgetLeft') + ' · ' + cash(draft.budget - totals.total) + '</p>' : '') +
+        btn('review','data-review' + (selectionBusy ? ' disabled' : '')) + '</div></section>'
   }
   basket.addEventListener('click', event => {
     const button = event.target.closest('[data-review]')
@@ -296,19 +296,19 @@ export async function openChat(id) {
     const unknown = groups.some(group => group.lines.some(line => line.compatibility === 'UNKNOWN'))
     const blocked = !groups.length || review.shortfall > 0 || review.overBudgetBy > 0 || (missing.length && !review.allowPartial)
     reviewArea.innerHTML = '<section class="panel review-panel"><h2 tabindex="-1">' + et('reviewTitle') + '</h2>' +
-      groups.map(group => '<div class="review-group"><div class="section-head"><h3>' + merchant(group.merchantId) +
-      '</h3><strong>' + cash(group.total) + '</strong></div><ul class="line-list">' + group.lines.map(line => '<li><span><code>' +
-      e(line.code) + '</code> · ' + e(line.brand) + '</span><span>× ' + e(line.quantity) + ' · ' + e(line.deliveryDays) + ' ' +
-      et('days') + '</span><span>' + et(line.compatibility) + '</span><strong>' + cash(line.unitPrice * line.quantity) +
-      '</strong></li>').join('') + '</ul><p class="muted">' + et('shipping') + ' · ' + cash(group.shipping) + '</p></div>').join('') +
-      (missing.length ? '<p class="callout">' + et('missing') + ' · ' + e(missing.join(', ')) + '</p>' +
-        (review.allowPartial ? check('partial','partialConsent',false) : '<p class="hint">' + et('partialRequired') + '</p>') : '') +
-      (unknown ? check('unknown','unknownConsent',false) : '') + '<dl class="review-totals"><div><dt>' + et('total') + '</dt><dd><strong>' +
-      cash(review.total) + '</strong></dd></div>' + (review.budget != null ? '<div><dt>' + et('budget') + '</dt><dd>' + cash(review.budget) + '</dd></div>' : '') +
-      '<div><dt>' + et('available') + '</dt><dd>' + cash(review.available) + '</dd></div><div><dt>' + et('remaining') + '</dt><dd>' +
-      cash(review.available - review.total) + '</dd></div></dl>' + issues(review) + '<div class="actions">' +
-      btn('confirm','data-confirm' + (blocked || missing.length || unknown ? ' disabled' : '')) +
-      btn('editSelection','data-edit','secondary') + btn('stop','data-stop','text') + '</div></section>'
+        groups.map(group => '<div class="review-group"><div class="section-head"><h3>' + merchant(group.merchantId) +
+            '</h3><strong>' + cash(group.total) + '</strong></div><ul class="line-list">' + group.lines.map(line => '<li><span><code>' +
+                e(line.code) + '</code> · ' + e(line.brand) + '</span><span>× ' + e(line.quantity) + ' · ' + e(line.deliveryDays) + ' ' +
+                et('days') + '</span><span>' + et(line.compatibility) + '</span><strong>' + cash(line.unitPrice * line.quantity) +
+                '</strong></li>').join('') + '</ul><p class="muted">' + et('shipping') + ' · ' + cash(group.shipping) + '</p></div>').join('') +
+        (missing.length ? '<p class="callout">' + et('missing') + ' · ' + e(missing.join(', ')) + '</p>' +
+            (review.allowPartial ? check('partial','partialConsent',false) : '<p class="hint">' + et('partialRequired') + '</p>') : '') +
+        (unknown ? check('unknown','unknownConsent',false) : '') + '<dl class="review-totals"><div><dt>' + et('total') + '</dt><dd><strong>' +
+        cash(review.total) + '</strong></dd></div>' + (review.budget != null ? '<div><dt>' + et('budget') + '</dt><dd>' + cash(review.budget) + '</dd></div>' : '') +
+        '<div><dt>' + et('available') + '</dt><dd>' + cash(review.available) + '</dd></div><div><dt>' + et('remaining') + '</dt><dd>' +
+        cash(review.available - review.total) + '</dd></div></dl>' + issues(review) + '<div class="actions">' +
+        btn('confirm','data-confirm' + (blocked || missing.length || unknown ? ' disabled' : '')) +
+        btn('editSelection','data-edit','secondary') + btn('stop','data-stop','text') + '</div></section>'
     const confirm = reviewArea.querySelector('[data-confirm]')
     for (const input of reviewArea.querySelectorAll('input[type=checkbox]')) input.onchange = () => {
       confirm.disabled = blocked || [...reviewArea.querySelectorAll('input[type=checkbox]')].some(control => !control.checked)
@@ -351,8 +351,8 @@ export async function openChat(id) {
   function renderTracking() {
     if (!task.confirmed && !task.stopped) { tracking.innerHTML = ''; return }
     tracking.innerHTML = '<div class="section-head tracking-head"><h2>' + et('orders') + ' ' + badge(task.status) + '</h2>' +
-      (task.status === 'PROCESSING' ? btn('stop','data-stop','secondary') : link('/orders','orders')) + '</div><div class="stack">' +
-      (task.orders ?? []).map(order => orderCard(order,true)).join('') + '</div>'
+        (task.status === 'PROCESSING' ? btn('stop','data-stop','secondary') : link('/orders','orders')) + '</div><div class="stack">' +
+        (task.orders ?? []).map(order => orderCard(order,true)).join('') + '</div>'
   }
   let orderTimer
   async function watchOrders() {
@@ -367,7 +367,7 @@ export async function openChat(id) {
   const history = document.getElementById('history')
   function renderHistory(waiting = false) {
     history.innerHTML = (task.history ?? []).map(message => '<div class="bubble ' + (message.role === 'user' ? 'from-user' : 'from-agent') +
-      '">' + e(message.text) + '</div>').join('') + (waiting ? '<p class="hint">' + et('chatWaiting') + '</p>' : '')
+        '">' + e(message.text) + '</div>').join('') + (waiting ? '<p class="hint">' + et('chatWaiting') + '</p>' : '')
   }
   compose.onsubmit = event => {
     event.preventDefault()

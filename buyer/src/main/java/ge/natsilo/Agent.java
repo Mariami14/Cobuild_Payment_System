@@ -21,12 +21,25 @@ import org.springframework.web.client.RestClient;
 import static ge.natsilo.Support.*;
 
 /**
- * LLM agent (Spring AI ChatClient). It has exactly three tools: searchAllMerchants, findBestCombinations, proposePlan.
+ * LLM agent (Spring AI ChatClient). It has exactly five read-only tools: listKnownParts, suggestLines, searchAllMerchants, findBestCombinations, proposePlan.
  * There is no payment, mandate or confirmation tool. Tools return typed numeric data only: merchant free text,
  * brand and name fields are never handed to the model, and tokens never pass through this class.
  */
 final class Agent {
     record Line(String code,int quantity){}
+    /** The answer text plus an optional typed form proposal. The proposal is only shown as a button; the user applies it. */
+    record Reply(String text,JsonNode proposal){}
+
+    /** Our own trusted dictionary (code -> Georgian name). It is not merchant text, so the model may see it. */
+    static final Map<String,String> PARTS=new LinkedHashMap<>();
+    static{
+        // Toyota RAV4 parts, keyed by OEM code (the same codes the merchants' catalog uses).
+        PARTS.put("0446542160","წინა სამუხრუჭე ხუნდები");PARTS.put("0446642080","უკანა სამუხრუჭე ხუნდები");
+        PARTS.put("04152YZZA1","ზეთის ფილტრი");PARTS.put("9091901253","ანთების სანთელი");
+        PARTS.put("1780138011","ჰაერის ფილტრი");PARTS.put("8713902020","სალონის ფილტრი");
+        PARTS.put("9091603136","თერმოსტატი");PARTS.put("BUMPER-FRONT","წინა ბამპერი");
+        PARTS.put("ROOF-RAILS","სახურავის რელინგი");PARTS.put("WHEEL-HUB","მორგვი");
+    }
 
     private final Support s;
     private final Buyer buyer;
@@ -55,7 +68,7 @@ final class Agent {
     boolean enabled(){return client!=null;}
 
     /** Only the user's own message and the validated form lines go to the model. */
-    String reply(ObjectNode task,String message){
+    Reply reply(ObjectNode task,String message){
         var tools=new Tools(task);
         StringBuilder context=new StringBuilder("ფორმაში ამჟამად: ");
         var lines=task.path("draft").path("lines");
@@ -66,27 +79,20 @@ final class Agent {
         var draft=task.path("draft");
         context.append("ბიუჯეტი (თეთრი): ").append(draft.hasNonNull("budget")&&draft.path("budget").isIntegralNumber()?draft.path("budget").asLong():"არ არის")
                 .append("; ვადა (დღე): ").append(draft.hasNonNull("deadlineDays")&&draft.path("deadlineDays").isIntegralNumber()?draft.path("deadlineDays").asInt():"არ არის").append(".\n");
+        // Short conversation memory: only the user's own words and the assistant's own earlier replies, last 6 entries.
+        var history=task.path("history");
+        if(history.isArray()&&!history.isEmpty()){
+            context.append("წინა მიმოწერა:\n");
+            for(int i=Math.max(0,history.size()-6);i<history.size();i++){
+                var entry=history.get(i);
+                String old=entry.path("text").asText();
+                context.append("user".equals(entry.path("role").asText())?"მომხმარებელი: ":"ასისტენტი: ")
+                        .append(old.length()>600?old.substring(0,600):old).append('\n');
+            }
+        }
         String text=client.prompt().user(context+"მომხმარებლის შეტყობინება: "+message).tools(tools).call().content();
         if(text==null||text.isBlank())throw error(502,"EMPTY_LLM_RESPONSE");
-        return text.length()>4000?text.substring(0,4000):text;
-    }
-
-    String explainResults(JsonNode search){
-        var facts=s.json.createArrayNode();
-        int index=0;
-        for(var line:search.path("results")){
-            int exact=0, substitutes=0;
-            for(var offer:line.path("offers")){
-                if(offer.path("stock").asInt()<line.path("quantity").asInt())continue;
-                if(offer.path("matchType").asText().equals("EXACT"))exact++;else substitutes++;
-            }
-            facts.add(s.obj("row",++index,"outcome",line.path("outcome"),"exact",exact,"substitutes",substitutes));
-        }
-        String text=client.prompt()
-                .system("მოკლედ და ბუნებრივად დაწერე ქართულად. ახსენი ძიების შედეგები ხაზის ნომრებით. მხოლოდ მოცემული ფაქტები გამოიყენე. NOT_FOUND ნიშნავს რომ ვერ მოიძებნა, UNVERIFIED ნიშნავს არასრულ შემოწმებას, OUT_OF_STOCK ნიშნავს არასაკმარის მარაგს. შემცვლელი ზუსტ დამთხვევად არ მიიჩნიო. არ მოიგონო ფასი, მარაგი ან თავსებადობა.")
-                .user(facts.toString()).call().content();
-        if(text==null || text.isBlank())throw error(502,"EMPTY_LLM_RESPONSE");
-        return text.substring(0,Math.min(4000,text.length()));
+        return new Reply(text.length()>4000?text.substring(0,4000):text,tools.proposal);
     }
 
     /** Tool set for one chat turn. Holds its own copy of the task and the last typed search. */
@@ -94,14 +100,42 @@ final class Agent {
         private final ObjectNode task;
         private ObjectNode search;
         private ObjectNode request;
+        private int calls;
+        private ObjectNode proposal;
+        /** At most 6 tool calls per chat turn, so a confused model cannot loop. */
+        private boolean overLimit(){return ++calls>6;}
         Tools(ObjectNode task){
             this.task=task;
             if("DONE".equals(task.path("search").path("status").asText())&&task.path("request").isObject()
                     &&!task.path("draftDirty").asBoolean()){search=task.path("search").deepCopy();request=(ObjectNode)task.path("request").deepCopy();}
         }
 
+        @Tool(description="List the part codes this service knows, with their Georgian names. Use it to turn a free-text description (for example brake pads) into a code. Read-only.")
+        public String listKnownParts(){
+            if(overLimit())return err("TOOL_LIMIT");
+            var out=s.json.createArrayNode();
+            for(var part:PARTS.entrySet())out.add(s.obj("code",part.getKey(),"name",part.getValue()));
+            return s.obj("parts",out).toString();
+        }
+
+        @Tool(description="Propose form lines (known codes and quantities) to the user. The user sees a button that puts them into the form; nothing is searched or bought. Use only codes from listKnownParts.")
+        public String suggestLines(@ToolParam(description="Part codes with quantities, e.g. 0446542160 x 2") List<Line> lines){
+            if(overLimit())return err("TOOL_LIMIT");
+            int max=Integer.parseInt(s.cfg("MAX_LINES","20"));
+            if(lines==null||lines.isEmpty()||lines.size()>max)return err("INVALID_LINES");
+            var clean=s.json.createArrayNode();var seen=new HashSet<String>();
+            for(var line:lines){
+                String code=line.code()==null?"":line.code().strip().toUpperCase(Locale.ROOT);
+                if(!PARTS.containsKey(code)||line.quantity()<1||line.quantity()>100||!seen.add(code))return err("UNKNOWN_CODE_OR_QUANTITY");
+                clean.add(s.obj("code",code,"quantity",line.quantity(),"name",PARTS.get(code)));
+            }
+            proposal=s.obj("lines",clean);
+            return s.obj("status","SHOWN_TO_USER","count",clean.size()).toString();
+        }
+
         @Tool(description="Search all three merchants in parallel for the given part codes and quantities. Returns typed offers (prices in tetri, 100 tetri = 1 GEL) per code, plus a status per merchant. Read-only.")
-        public String searchAllMerchants(@ToolParam(description="Part codes with quantities, e.g. BP-01 x 1") List<Line> lines){
+        public String searchAllMerchants(@ToolParam(description="Part codes with quantities, e.g. 0446542160 x 1") List<Line> lines){
+            if(overLimit())return err("TOOL_LIMIT");
             var clean=s.json.createArrayNode();var codes=new HashSet<String>();
             int max=Integer.parseInt(s.cfg("MAX_LINES","20"));
             if(lines==null||lines.isEmpty()||lines.size()>max)return err("INVALID_LINES");
@@ -134,6 +168,7 @@ final class Agent {
 
         @Tool(description="Compute the cheapest complete combination of offers within the budget and deadline. Uses the last search. Totals are computed in code, in tetri. Read-only.")
         public String findBestCombinations(){
+            if(overLimit())return err("TOOL_LIMIT");
             if(search==null)return err("NO_SEARCH_YET");
             var selection=buyer.recommend(search);
             return best(selection).toString();
@@ -141,6 +176,7 @@ final class Agent {
 
         @Tool(description="Send the best combination to the Control service for a preview check (totals, balance, budget). It only returns a preview: the user must confirm in the interface; nothing is bought or paid.")
         public String proposePlan(){
+            if(overLimit())return err("TOOL_LIMIT");
             if(search==null)return err("NO_SEARCH_YET");
             var selection=buyer.recommend(search);
             if(selection.isEmpty())return s.obj("plan","NONE","reason","NO_PLAN_WITHIN_CONSTRAINTS").toString();

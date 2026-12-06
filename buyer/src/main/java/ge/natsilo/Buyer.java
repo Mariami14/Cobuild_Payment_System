@@ -15,25 +15,24 @@ import static ge.natsilo.Support.*;
 @RequestMapping("/api")
 class Buyer {
     static final List<String> MERCHANTS=List.of("A","B","C");
+    /** Display names. Internal identifiers stay A, B and C. */
+    static final Map<String,String> NAMES=Map.of("A","ვოზარ","B","მოტორ ჰაბი","C","ავტო კოდი");
     private final Support s;
     private final String control,bank;
     private final Agent agent;
     private ObjectNode state;
+    /** Spring AI retries an unreachable LLM for minutes. Chat runs on its own thread with a hard 30 s limit, then falls back. */
+    private static final java.util.concurrent.ExecutorService CHAT=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
 
     Buyer(Support s){
         this.s=s;control=s.cfg("CONTROL_BASE_URL","http://127.0.0.1:8090");
         bank=s.paymentBase();
         agent=new Agent(s,this);
         state=s.load();
-        for(var task:state.path("tasks"))if(task.path("search") instanceof ObjectNode search){
-            if(search.path("status").asText().equals("LOADING")){
-                search.put("status","DONE");
-                for(var row:search.path("merchants"))if(row.path("status").asText().equals("LOADING"))
-                    ((ObjectNode)row).put("status","ERROR");
-                search.set("results",results(search,task.path("draft")));
-            }
-            if(search.path("status").asText().equals("DONE") && !search.has("explanationMode"))
-                search.put("explanationMode","UNAVAILABLE");
+        for(var task:state.path("tasks")) if(task.path("search").path("status").asText().equals("LOADING")){
+            var search=((ObjectNode)task).withObjectProperty("search");
+            search.put("status","DONE");
+            for(var row:search.path("merchants"))if(row.path("status").asText().equals("LOADING"))((ObjectNode)row).put("status","ERROR");
         }
         s.save(state);
     }
@@ -51,7 +50,7 @@ class Buyer {
     }
     private JsonNode orderStatus(JsonNode task){return control("GET","/api/orders/"+task.path("correlationId").asText(),null);}
     private ObjectNode view(ObjectNode task){
-        var copy=task.deepCopy();copy.remove("request");copy.put("llmEnabled",agent.enabled());
+        var copy=task.deepCopy();copy.remove("request");
         if(task.path("confirmed").asBoolean() || task.has("pendingConfirmation")){
             var group=orderStatus(task);
             if(!group.path("orders").isEmpty()){
@@ -59,9 +58,8 @@ class Buyer {
                 copy.set("orders",group.path("orders"));
                 int paid=0, failed=0,pending=0;long spent=0;
                 for(var order:group.path("orders"))switch(order.path("paymentStatus").asText()){
-                    case "PAID"->{paid++;spent+=order.path("total").asLong();}
-                    case "REFUNDED"->failed++;
-                    case "REFUND_PENDING"->{pending++;spent+=order.path("total").asLong();}
+                    case "PAID","REFUND_PENDING"->{paid++;spent+=order.path("total").asLong();}
+                    case "REFUNDED"->paid++;
                     case "CREATED","PAYMENT_PENDING"->pending++;
                     default->failed++;
                 }
@@ -80,14 +78,14 @@ class Buyer {
             boolean healthy;
             try{healthy=s.call("GET",merchant(id)+"/actuator/health",null,2,Map.of()).path("status").asText().equals("UP");}
             catch(RuntimeException failure){healthy=false;}
-            return s.obj("id",id,"available",healthy,"integration","MCP");
+            return s.obj("id",id,"name",NAMES.get(id),"available",healthy,"integration","MCP");
         })).toList();
         return s.json.valueToTree(futures.stream().map(java.util.concurrent.CompletableFuture::join).toList());
     }
     @PostMapping("/tasks")
     synchronized JsonNode create(){
         String id=id();
-        var task=s.obj("id",id,"correlationId",id(),"status","ACTIVE","createdAt",now(),"llmEnabled",agent.enabled(),"draft",s.obj(),"selection",s.obj(),"history",s.json.createArrayNode());
+        var task=s.obj("id",id,"correlationId",id(),"status","ACTIVE","createdAt",now(),"draft",s.obj(),"selection",s.obj(),"history",s.json.createArrayNode());
         tasks().set(id,task);s.save(state);return task.deepCopy();
     }
     @GetMapping("/tasks")
@@ -104,7 +102,7 @@ class Buyer {
     @PutMapping("/tasks/{id}/draft")
     synchronized JsonNode draft(@PathVariable String id,@RequestBody ObjectNode body){
         var task=task(id);editable(task);
-        if(body.toString().length()>120000)throw error(400,"INVALID_FORM");
+        if(body.toString().length()>24000)throw error(400,"INVALID_FORM");
         task.set("draft",body);
         boolean dirty=true;
         try {dirty=!validate(body).equals(task.path("request"));} catch(ResponseStatusException ignored){}
@@ -115,20 +113,17 @@ class Buyer {
     private ObjectNode validate(ObjectNode raw){
         var normalized=s.obj();
         var lines=normalized.putArray("lines");
-        int max=200;
+        int max=Integer.parseInt(s.cfg("MAX_LINES","20"));
         if(!raw.path("lines").isArray() || raw.path("lines").isEmpty() || raw.path("lines").size()>max)throw error(400,"INVALID_LINES");
         var codes=new HashSet<String>();
         for(var line:raw.path("lines")){
             String code=line.path("code").asText().strip().toUpperCase(Locale.ROOT);
-            String name=line.path("name").asText().strip();
-            if(code.isEmpty() && name.isEmpty())throw error(400,"PART_REQUIRED");
-            if(!code.isEmpty() && !code.matches("[A-Z0-9][A-Z0-9._/-]{0,39}"))throw error(400,"INVALID_CODE");
-            int qty=line.path("quantity").asInt(1);
-            if(line.hasNonNull("quantity") && (!line.path("quantity").isIntegralNumber() || qty<1 || qty>100))
-                throw error(400,"INVALID_QUANTITY");
-            String key=code.isEmpty()?"@"+lines.size():code;
-            if(!codes.add(code.isEmpty()?"@"+name.toLowerCase(Locale.ROOT):code))throw error(400,"DUPLICATE_CODE");
-            lines.add(s.obj("code",code,"key",key,"quantity",qty,"name",name.substring(0,Math.min(100,name.length()))));
+            int qty=line.path("quantity").asInt();
+            if(!code.matches("[A-Z0-9][A-Z0-9._/-]{0,39}"))throw error(400,"INVALID_CODE");
+            if(!codes.add(code))throw error(400,"DUPLICATE_CODE");
+            if(!line.path("quantity").isIntegralNumber() || qty<1 || qty>100)throw error(400,"INVALID_QUANTITY");
+            String name=line.path("name").asText();
+            lines.add(s.obj("code",code,"quantity",qty,"name",name.substring(0,Math.min(100,name.length()))));
         }
         if(raw.hasNonNull("budget") && (!raw.path("budget").isIntegralNumber() || raw.path("budget").asLong()<1 || raw.path("budget").asLong()>100000000))
             throw error(400,"INVALID_BUDGET");
@@ -149,7 +144,7 @@ class Buyer {
         var draft=validate(raw);
         var search=s.obj("id",id(),"status","LOADING","lines",draft.path("lines"),"merchants",Map.of());
         for(String m:MERCHANTS)search.withObjectProperty("merchants").set(m,s.obj("status","LOADING","offers",List.of()));
-        task.set("search",search);task.set("draft",draft);task.set("request",draft);task.put("draftDirty",false);task.set("selection",s.obj());task.remove("allowPartialSelection");
+        task.set("search",search);task.set("draft",draft);task.set("request",draft);task.put("draftDirty",false);task.set("selection",s.obj());
         task.remove("review");task.put("status","ACTIVE");s.save(state);
         String run=search.path("id").asText(),correlation=task.path("correlationId").asText();
         for(String merchant:MERCHANTS)Thread.startVirtualThread(()->fetch(id,run,correlation,merchant,draft));
@@ -157,14 +152,11 @@ class Buyer {
     }
     /** Reads one merchant over MCP and lets the Control firewall turn the answer into typed offers. */
     ArrayNode searchTyped(String merchant,JsonNode lines,String vin,String correlation){
-        var searchLines=s.json.createArrayNode();
-        for(var line:lines)searchLines.add(s.obj("code",line.path("code").asText(),"name",line.path("name").asText(),
-                "quantity",line.path("quantity").asInt(1),"key",line.path("key").asText(line.path("code").asText())));
         var transport=HttpClientStreamableHttpTransport.builder(merchant(merchant)).endpoint("/mcp")
                 .openConnectionOnStartup(false).connectTimeout(Duration.ofSeconds(1)).build();
         try(var mcp=McpClient.sync(transport).requestTimeout(Duration.ofSeconds(3)).initializationTimeout(Duration.ofSeconds(3)).build()){
             mcp.initialize();
-            var result=mcp.callTool(new McpSchema.CallToolRequest("search_offers",Map.of("lines",s.json.convertValue(searchLines,List.class),"vin",vin)));
+            var result=mcp.callTool(new McpSchema.CallToolRequest("search_offers",Map.of("lines",s.json.convertValue(lines,List.class),"vin",vin)));
             if(Boolean.TRUE.equals(result.isError()) || result.content().isEmpty() || !(result.content().getFirst() instanceof McpSchema.TextContent data))
                 throw error(502,"INVALID_RESPONSE");
             var payload=s.parse(data.text());
@@ -193,39 +185,20 @@ class Buyer {
             for(var m:search.path("merchants"))if(m.path("status").asText().equals("LOADING"))finished=false;
             if(finished){
                 ((ObjectNode)search).put("status","DONE");
-                var recommended=recommend(search);
-                ((ObjectNode)search).set("recommendedSelection",recommended);
-                ((ObjectNode)task).set("selection",recommended.deepCopy());
+                ((ObjectNode)task).set("selection",recommend(search));
             }
-            s.save(state);
-            if(finished && agent.enabled()) {
-                var snapshot=search.deepCopy();
-                Thread.startVirtualThread(()->explainSearch(id,run,snapshot));
-            }
-        }
-    }
-    private void explainSearch(String id,String run,JsonNode search){
-        String text="";
-        String mode="LLM";
-        try{text=agent.explainResults(search);}
-        catch(RuntimeException failure){mode="UNAVAILABLE";}
-        synchronized(this){
-            var current=tasks().path(id).path("search");
-            if(!(current instanceof ObjectNode object) || !run.equals(current.path("id").asText()))return;
-            object.put("explanation",text).put("explanationMode",mode);
             s.save(state);
         }
     }
     ArrayNode results(JsonNode search,JsonNode draft){
         var result=s.json.createArrayNode();
         for(var line:search.path("lines")){
-            String code=line.path("code").asText(), key=line.path("key").asText(code);
-            int quantity=line.path("quantity").asInt();
+            String code=line.path("code").asText();int quantity=line.path("quantity").asInt();
             var available=new ArrayList<JsonNode>();var progress=s.obj();
             for(String merchant:MERCHANTS){
                 var m=search.path("merchants").path(merchant);
                 boolean found=false;
-                for(var offer:m.path("offers"))if(key.equals(offer.path("requestKey").asText(offer.path("code").asText()))){
+                for(var offer:m.path("offers"))if(code.equals(offer.path("code").asText())){
                     var display=((ObjectNode)offer).deepCopy();
                     display.put("lineTotal",quantity*display.path("unitPrice").asLong());
                     if(draft.hasNonNull("deadlineDays") && display.path("deliveryDays").asInt()>draft.path("deadlineDays").asInt())
@@ -236,13 +209,7 @@ class Buyer {
                 progress.set(merchant,s.obj("status",status.equals("OK") && !found?"EMPTY":status,"checkedAt",m.path("checkedAt").asText()));
             }
             available.sort(Comparator.comparingLong((JsonNode o)->o.path("lineTotal").asLong()).thenComparing(o->o.path("id").asText()));
-            String outcome=available.stream().anyMatch(o->o.path("stock").asInt()>=quantity)
-                    ? "FOUND" : !available.isEmpty() ? "OUT_OF_STOCK" : "NOT_FOUND";
-            if(available.isEmpty())for(var merchantStatus:progress){
-                if(!Set.of("OK","EMPTY").contains(merchantStatus.path("status").asText()))outcome="UNVERIFIED";
-            }
-            result.add(s.obj("key",key,"code",code,"quantity",quantity,"name",line.path("name").asText(),
-                    "offers",available.stream().limit(10).toList(),"progress",progress,"outcome",outcome));
+            result.add(s.obj("code",code,"quantity",quantity,"name",line.path("name").asText(),"offers",available.stream().limit(10).toList(),"progress",progress));
         }
         return result;
     }
@@ -257,8 +224,8 @@ class Buyer {
                 for(var offer:line.path("offers")){
                     String merchant=offer.path("merchantId").asText();
                     if((subset & (1<<MERCHANTS.indexOf(merchant)))==0 || !selectable(offer,line.path("quantity").asInt()) ||
-                            !offer.path("matchType").asText().equals("EXACT") || !offer.path("compatibility").asText().equals("YES"))continue;
-                    selected.put(line.path("key").asText(line.path("code").asText()),offer.path("id").asText());count++;
+                            !Set.of("EXACT","SUBSTITUTE").contains(offer.path("matchType").asText()) || !offer.path("compatibility").asText().equals("YES"))continue;
+                    selected.put(line.path("code").asText(),offer.path("id").asText());count++;
                     total+=offer.path("lineTotal").asLong();shipping.put(merchant,offer.path("shipping").asLong());break;
                 }
             }
@@ -278,33 +245,22 @@ class Buyer {
     private ObjectNode plan(ObjectNode task,ObjectNode selection){
         var search=task.path("search");var request=task.path("request");
         if(task.path("draftDirty").asBoolean() || !search.path("status").asText().equals("DONE") || request.isMissingNode())throw error(409,"SEARCH_NOT_READY");
-        var result=plan(search,request,task.path("correlationId").asText(),task.path("id").asText(),selection);
-        if(task.path("allowPartialSelection").asBoolean())result.put("allowPartial",true);
-        return result;
+        return plan(search,request,task.path("correlationId").asText(),task.path("id").asText(),selection);
     }
     ObjectNode plan(JsonNode search,JsonNode request,String correlation,String taskId,JsonNode selection){
         var result=s.obj("vin",request.path("vin"),"budget",request.path("budget"),"deadlineDays",request.path("deadlineDays"),
                 "allowPartial",request.path("allowPartial"),"correlationId",correlation,"taskId",taskId);
         var lines=result.putArray("lines");var missing=result.putArray("missingCodes");
         for(var line:search.path("results")){
-            String code=line.path("code").asText();
-            String rowKey=line.path("key").asText(code);
-            var choice=selection.path(rowKey);
-            String chosen=choice.isObject()?choice.path("offerId").asText():choice.asText("SKIP");
-            var requestedQuantity=choice.path("quantity");
-            int quantity=requestedQuantity.asInt(line.path("quantity").asInt());
-            if(choice.isObject() && (!requestedQuantity.isIntegralNumber() || !requestedQuantity.canConvertToInt() || quantity<1 || quantity>100))
-                throw error(400,"INVALID_QUANTITY");
+            String code=line.path("code").asText(),chosen=selection.path(code).asText("SKIP");
             boolean found=false;
-            for(var offer:line.path("offers")) if(chosen.equals(offer.path("id").asText()) && selectable(offer,quantity)){
-                var selected=((ObjectNode)offer).deepCopy();
-                selected.put("offerId",chosen).put("quantity",quantity).put("requestedCode",code)
-                        .put("requestedName",line.path("name").asText());
+            for(var offer:line.path("offers")) if(chosen.equals(offer.path("id").asText()) && selectable(offer,line.path("quantity").asInt())){
+                var selected=((ObjectNode)offer).deepCopy(); selected.put("offerId",chosen);selected.put("quantity",line.path("quantity").asInt());
                 lines.add(selected);found=true;break;
             }
             if(!found){
                 if(!chosen.equals("SKIP"))throw error(409,"OFFER_UNAVAILABLE");
-                missing.add(code.isEmpty()?line.path("name").asText():code);
+                missing.add(code);
             }
         }
         result.put("missing",missing.size());
@@ -316,7 +272,7 @@ class Buyer {
         if(!(body.path("choices") instanceof ObjectNode choices))throw error(400,"INVALID_SELECTION");
         var plan=plan(task,choices);
         var preview=control("POST","/api/plans/preview",plan);
-        task.set("selection",choices);task.put("allowPartialSelection",body.path("allowPartial").asBoolean());task.remove("review");task.put("status","ACTIVE");s.save(state);
+        task.set("selection",choices);task.remove("review");task.put("status","ACTIVE");s.save(state);
         return preview;
     }
     @PostMapping("/tasks/{id}/review")
@@ -358,28 +314,15 @@ class Buyer {
         control("POST","/api/orders/"+task.path("correlationId").asText()+"/stop",s.obj());
         task.put("stopped",true);task.put("status","STOPPED");s.save(state);return view(task);
     }
+    /** The merchants' own event logs (stock confirmed, payment received ...). Used by the notifications and the merchant console. */
+    @GetMapping("/notifications")
+    JsonNode notifications(){return control("GET","/api/notifications",null);}
     @GetMapping("/audit/{correlationId}")
     JsonNode audit(@PathVariable String correlationId){return control("GET","/api/audit/"+correlationId,null);}
-    private ObjectNode orderView(JsonNode order){
-        var result=((ObjectNode)order).deepCopy();
-        synchronized(this){
-            var task=tasks().path(order.path("taskId").asText());
-            if(task.isObject())result.set("taskRequest",task.path("draft"));
-        }
-        return result;
-    }
     @GetMapping("/orders")
-    JsonNode orders(){
-        var result=s.json.createArrayNode();
-        for(var order:control("GET","/api/orders",null))result.add(orderView(order));
-        return result;
-    }
+    JsonNode orders(){return control("GET","/api/orders",null);}
     @GetMapping("/orders/{id}")
-    JsonNode order(@PathVariable String id){
-        var result=control("GET","/api/orders/"+id,null);
-        if(!result.hasNonNull("id"))throw error(404,"NOT_FOUND");
-        return orderView(result);
-    }
+    JsonNode order(@PathVariable String id){return control("GET","/api/orders/"+id,null);}
     @PostMapping("/orders/{id}/refund")
     JsonNode refund(@PathVariable String id){return control("POST","/api/orders/"+id+"/refund",s.obj());}
     @GetMapping("/balance")
@@ -409,25 +352,31 @@ class Buyer {
         if(message.isBlank() || message.length()>1500)throw error(400,"INVALID_MESSAGE");
         ObjectNode snapshot;
         synchronized(this){snapshot=task(id).deepCopy();}
-        String text="ჩაწერე ნაწილის კოდი ან დასახელება ფორმაში, შემდეგ დააჭირე „მოიძიე შეთავაზებები“. შეთავაზების შეცვლა შეგიძლია საბოლოო დადასტურებამდე.";
+        String text="ჩაწერე ნაწილის კოდი და რაოდენობა ფორმაში, შემდეგ დააჭირე „მოიძიე შეთავაზებები“. შეთავაზების შეცვლა შეგიძლია საბოლოო დადასტურებამდე.";
         String mode="DEMO";
+        JsonNode proposal=null;
         if(agent.enabled()){
-            try{text=agent.reply(snapshot,message);mode="LLM";}
+            try{var answer=java.util.concurrent.CompletableFuture.supplyAsync(()->agent.reply(snapshot,message),CHAT).orTimeout(30,java.util.concurrent.TimeUnit.SECONDS).join();text=answer.text();proposal=answer.proposal();mode="LLM";}
             catch(RuntimeException failure){
-                org.slf4j.LoggerFactory.getLogger(Buyer.class).warn("LLM unavailable: {}",failure.getClass().getSimpleName());
+                org.slf4j.LoggerFactory.getLogger(Buyer.class).warn("LLM unavailable: {}",failure.getClass().getSimpleName(),failure);
                 text="ხელოვნური ინტელექტი ახლა მიუწვდომელია. ძებნა და შეკვეთა ფორმით ჩვეულებრივად შეგიძლია.";mode="FALLBACK";
             }
         } else {
             var matches=new LinkedHashSet<String>();
-            var tokens=java.util.regex.Pattern.compile("(?i)\\b[A-Z]{2,}-[A-Z0-9]+\\b").matcher(message);
+            var tokens=java.util.regex.Pattern.compile("(?i)\\b(?:[A-Z]{2,}-[A-Z0-9]+|[0-9]{4,}[A-Z0-9]*)\\b").matcher(message);
             while(tokens.find())matches.add(tokens.group().toUpperCase(Locale.ROOT));
-            if(!matches.isEmpty())text="შესაძლო კოდები: "+String.join(", ",matches)+". გადაამოწმე და ჩაწერე ფორმაში.";
+            if(!matches.isEmpty()){
+                text="შესაძლო კოდები: "+String.join(", ",matches)+". გადაამოწმე და ჩაწერე ფორმაში.";
+                var known=s.json.createArrayNode();
+                for(String code:matches)if(Agent.PARTS.containsKey(code))known.add(s.obj("code",code,"quantity",1,"name",Agent.PARTS.get(code)));
+                if(!known.isEmpty())proposal=s.obj("lines",known);
+            }
             else if(snapshot.path("search").path("results").size()>0) text="შეთავაზებებში ფასები ერთ ცალზეა. საბოლოო კალათაში მიწოდება თითო მერჩანტზე ერთხელ ითვლება. არჩეული სია გადაამოწმე შეძენამდე.";
         }
         synchronized(this){
             var task=task(id);task.withArray("history").add(s.obj("role","user","text",message)).add(s.obj("role","assistant","text",text,"mode",mode));
             s.save(state);
         }
-        return s.obj("text",text,"mode",mode);
+        return s.obj("text",text,"mode",mode,"proposal",proposal==null?NullNode.getInstance():proposal);
     }
 }
