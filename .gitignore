@@ -1,0 +1,8 @@
+.env
+data/
+logs/
+.runtime/
+target/
+release/
+.idea/
+*.iml

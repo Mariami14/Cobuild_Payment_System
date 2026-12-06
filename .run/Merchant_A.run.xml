@@ -1,0 +1,15 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Merchant A" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="ge.natsilo.App" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <module name="merchant" />
+    <envs>
+      <env name="SERVER_PORT" value="8081" />
+      <env name="DB_NAME" value="merchant-a" />
+      <env name="MERCHANT_ID" value="A" />
+    </envs>
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

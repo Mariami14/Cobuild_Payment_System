@@ -1,0 +1,15 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Payment Mock" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="ge.natsilo.App" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <module name="payment-mock" />
+    <envs>
+      <env name="SERVER_PORT" value="8091" />
+      <env name="DB_NAME" value="payment-mock" />
+      <env name="MERCHANT_ID" value="A" />
+    </envs>
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
