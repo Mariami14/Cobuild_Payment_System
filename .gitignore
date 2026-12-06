@@ -6,3 +6,10 @@ target/
 release/
 .idea/
 *.iml
+.DS_Store
+.env
+data/
+logs/
+.runtime/
+target/
+.idea/
